@@ -226,13 +226,6 @@ export default function Landing() {
           </section>
         </div>
       </main>
-
-      <footer className="landing-footer">
-        <span className="landing-brand">ODRA<b>OPS</b></span>
-        <a href="mailto:odraops@gmail.com">odraops@gmail.com</a>
-        <a href="tel:+916370627088">+91 6370627088</a>
-        <span>Bhubaneswar, India</span>
-      </footer>
     </div>
   );
 }
