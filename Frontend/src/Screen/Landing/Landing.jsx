@@ -4,7 +4,7 @@ import "./Landing.css";
 
 /** Length of the film in screens of scroll. Kept equal to END in world/index.js. */
 const LENGTH = 10.6;
-const FONT = '800 SIZE "Archivo", Arial, sans-serif';
+const FONT = '700 SIZE "Sora", Arial, sans-serif';
 
 /**
  * Each chapter is on screen from `from` to `to`, measured in screens of scroll.
@@ -152,7 +152,7 @@ export default function Landing() {
     const node = canvas.current;
     const observer = new ResizeObserver(resize);
     const fontReady = Promise.race([
-      document.fonts.load('800 100px "Archivo"').catch(() => {}),
+      document.fonts.load('700 100px "Sora"').catch(() => {}),
       new Promise((done) => setTimeout(done, 1500)),
     ]);
     Promise.all([import("./world/index.js"), fontReady]).then(([{ createWorld }]) => {
