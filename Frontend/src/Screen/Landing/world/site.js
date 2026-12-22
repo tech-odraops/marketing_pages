@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {
   BUNDLE, Builder, COLORS as C, hookBlock, iBeam, lattice, lerp, matte, paint, ramp, ropes, settle, steelBundle,
 } from "./kit";
+import { createCrew } from "./crew";
 
 export const FLOORS = 6;
 const FLOOR_H = 3.4;
@@ -52,22 +53,6 @@ function towerCrane() {
   const hook = hookBlock();
   root.add(rope, hook);
   return { root, jib, trolley, rope, hook };
-}
-
-const FIGURES = [
-  [-7, -3.4, 0.4], [-16.5, -3.6, 2.2], [-9.6, -4.1, -0.7], [2, 1.9, 0.3], [9, 2.4, 2.6], [10.1, 2.7, -1.2], [19, 1.8, 0.9], [27.5, -1, 2.2], [28.4, -1.7, -0.4],
-];
-
-function figure() {
-  const b = new Builder();
-  [-0.11, 0.11].forEach((x) => b.box(0.17, 0.82, 0.2, x, 0.41, 0, C.graphite, 0.05));
-  b.box(0.5, 0.64, 0.3, 0, 1.12, 0, C.orange, 0.09);
-  b.box(0.51, 0.08, 0.31, 0, 1.02, 0, C.white, 0.02);
-  [-0.31, 0.31].forEach((x) => b.box(0.14, 0.62, 0.18, x, 1.1, 0.03, C.graphite, 0.05));
-  b.add(new THREE.SphereGeometry(0.15, 14, 10), "#8a5f45", new THREE.Matrix4().makeTranslation(0, 1.6, 0));
-  b.add(new THREE.SphereGeometry(0.18, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), C.white, new THREE.Matrix4().makeTranslation(0, 1.63, 0));
-  b.tube(0.23, 0.03, 0, 1.64, 0.03, "y", C.white);
-  return b.geometry();
 }
 
 function tree() {
@@ -217,10 +202,11 @@ export function createSite() {
   const canopy = door.mesh();
   root.add(canopy);
 
-  const people = new THREE.InstancedMesh(figure(), paint, FIGURES.length);
-  people.castShadow = true;
-  people.frustumCulled = false;
-  root.add(people);
+  const crew = createCrew({
+    deckTop: (k) => BASE_Y + (k + 1) * FLOOR_H,
+    deckReady: (k) => floorStart(k) + (k === 0 ? 0.34 : 0.26),
+  });
+  root.add(crew.root);
   const TREES = [[-8, -4, 1.05], [-12.5, -7, 1.3], [-17, -3.6, 1], [29, -3, 1.2], [33, -6.4, 1.4], [37.5, -3.4, 1.05]];
   const trees = new THREE.InstancedMesh(tree(), matte, TREES.length);
   trees.castShadow = true;
@@ -355,15 +341,7 @@ export function createSite() {
       canopy.visible = r > 0;
       canopy.scale.y = Math.max(0.001, r);
 
-      FIGURES.forEach(([x, z, ry], i) => {
-        const inn = settle(t, 5.75 + i * 0.045, 5.95 + i * 0.045);
-        o.position.set(x, 0, z);
-        o.rotation.set(0, ry, 0);
-        o.scale.setScalar(Math.max(0.001, inn) * 1.12);
-        o.updateMatrix();
-        people.setMatrixAt(i, o.matrix);
-      });
-      people.instanceMatrix.needsUpdate = true;
+      crew.update(t);
       TREES.forEach(([x, z, s], i) => {
         const inn = settle(t, 9.2 + i * 0.05, 9.5 + i * 0.05);
         o.position.set(x, 0, z);
