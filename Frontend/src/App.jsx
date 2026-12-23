@@ -7,6 +7,7 @@ import "react-toastify/dist/ReactToastify.css";
 
 import AdminRoute from "./utils/AdminRoute";
 
+const Landing = lazy(() => import("./Screen/Landing/Landing"));
 const Waitlist = lazy(() => import("./Screen/Waitlist"));
 
 const AdminDashboard = lazy(() =>
@@ -39,7 +40,7 @@ function App() {
       <ErrorBoundary>
         <Suspense fallback={<FullScreenLoader />}>
           <Routes>
-            <Route path="/" element={<Waitlist />} />
+            <Route path="/" element={<Landing />} />
             <Route path="/waitlist" element={<Waitlist />} />
             <Route path="/admin/login" element={<SignInSide />} />
             <Route
