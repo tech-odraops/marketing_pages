@@ -3,19 +3,17 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const COLORS = {
-  sky: "#e9e7e2",
-  sunset: "#e3b08c",
-  dusk: "#1d2733",
-  earth: "#131416",
-  graphite: "#2b2d31",
-  black: "#17181a",
+  sky: "#fbfbfa",
+  pencil: "#26272a",
+  graphite: "#5b5e63",
+  black: "#2c2e31",
   grey: "#8f9194",
   light: "#d3d2ce",
   white: "#f3f2ee",
   concrete: "#b9b6af",
   orange: "#f4511e",
   glass: "#2c3a44",
-  lamp: "#ffb765",
+  lamp: "#ff8a3c",
   green: "#66745a",
 };
 
@@ -34,6 +32,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 /** Collects coloured primitives and merges them into one draw call. */
 export class Builder {
   parts = [];
+  count = 0;
 
   add(geometry, color, matrix) {
     let g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
@@ -45,6 +44,9 @@ export class Builder {
     const colors = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    // Neighbouring parts get different numbers, so a pencil line is drawn between them
+    const part = 0.1 + 0.9 * ((this.count++ * 0.618034) % 1);
+    g.setAttribute("part", new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
     this.parts.push(g);
     return this;
   }

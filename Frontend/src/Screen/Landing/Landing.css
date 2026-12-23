@@ -1,13 +1,11 @@
-/* Landing page: one scroll-driven scene, with the text set in the earth under it. */
+/* Landing page: one scroll-driven scene drawn as a pencil sketch, with the text under the ground line. */
 html.has-landing, html.has-landing body { height: auto; overflow: visible; }
 
 .landing {
-  --sky: #e9e7e2;
-  --earth: #131416;
+  --sky: #fbfbfa;
   --ink: #17181a;
   --ink-soft: #4b4d50;
   --paper: #f6f5f1;
-  --paper-soft: #b9babb;
   --accent: #f4511e;
   /* the site theme's two faces */
   --display: "Sora", Arial, sans-serif;
@@ -36,8 +34,7 @@ html.has-landing, html.has-landing body { height: auto; overflow: visible; }
   height: 100vh;
   height: 100lvh;
   overflow: hidden;
-  /* the ground line, before the scene has loaded */
-  background: linear-gradient(var(--sky) 60%, var(--earth) 60%);
+  background: var(--sky);
 }
 .landing-canvas {
   position: absolute;
@@ -66,11 +63,9 @@ html.has-landing, html.has-landing body { height: auto; overflow: visible; }
 .landing-bar > * {
   margin: 0 -12px;
   padding: 10px 12px;
-  background: var(--plate, var(--sky));
+  background: var(--sky);
   pointer-events: auto;
-  transition: color .2s var(--ease);
 }
-.is-night .landing-bar { color: var(--paper); }
 .landing-brand { font-family: var(--display); font-size: 22px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
 .landing-brand b { color: var(--accent); font-weight: inherit; }
 .landing-join {
@@ -102,7 +97,7 @@ html.has-landing, html.has-landing body { height: auto; overflow: visible; }
   align-items: start;
   gap: 24px clamp(32px, 6vw, 110px);
   padding-top: clamp(10px, 2.4vh, 28px);
-  color: var(--paper);
+  color: var(--ink);
 }
 .landing-chapter.is-sky-start, .landing-chapter.is-sky-end { width: min(33vw, 480px); color: var(--ink); }
 .landing-chapter.is-sky-start { top: 15%; left: var(--gutter); }
@@ -136,13 +131,12 @@ html.has-landing, html.has-landing body { height: auto; overflow: visible; }
 .landing-side { padding-top: .5em; opacity: clamp(0, calc(var(--in, 0) * 2.4 - 1.2), 1); }
 .landing-side p {
   max-width: 34em;
-  color: var(--paper-soft);
+  color: var(--ink-soft);
   font-size: clamp(17px, 1.35vw, 22px);
   font-weight: 400;
   line-height: 1.45;
   text-wrap: pretty;
 }
-[class*="is-sky"] .landing-side p { color: var(--ink-soft); }
 
 .landing-button {
   display: inline-flex;
@@ -159,7 +153,7 @@ html.has-landing, html.has-landing body { height: auto; overflow: visible; }
   white-space: nowrap;
   transition: background-color .15s var(--ease), transform .15s var(--ease);
 }
-.landing-button:hover { background: var(--paper); }
+.landing-button:hover { background: var(--ink); color: var(--paper) !important; }
 .landing-button:active { transform: translateY(2px); }
 
 /* Label that travels with the steel */
@@ -187,18 +181,18 @@ html.has-landing, html.has-landing body { height: auto; overflow: visible; }
   bottom: 40px;
   left: 0;
   padding: 7px 12px 8px;
-  background: var(--ink);
-  color: var(--paper-soft);
+  border: 1.5px solid var(--ink);
+  background: var(--sky);
+  color: var(--ink-soft);
   font-size: 14px;
   font-weight: 500;
   line-height: 1.25;
   white-space: nowrap;
 }
-.landing-tag strong { display: block; color: var(--paper); font-size: 16px; font-weight: 600; }
+.landing-tag strong { display: block; color: var(--ink); font-size: 16px; font-weight: 600; }
 
 /* Tall screens: the scene takes the top, the text stacks under it */
 @media (max-aspect-ratio: 9/10) {
-  .landing-stage { background: linear-gradient(var(--sky) 52%, var(--earth) 52%); }
   .landing-chapter.is-ground { inset: 60% var(--gutter) 0; display: block; padding-top: 0; }
   .landing-chapter h1, .landing-chapter h2 { font-size: clamp(28px, min(9vw, 5.8vh), 70px); }
   .landing-chapter[class*="is-sky"] { width: auto; right: var(--gutter); left: var(--gutter); }
@@ -214,8 +208,7 @@ html.has-landing, html.has-landing body { height: auto; overflow: visible; }
 
 /* No WebGL: the same chapters as a plain page */
 .is-plain .landing-film, .is-plain .landing-stage { height: auto; }
-.is-plain .landing-stage { position: relative; padding: 110px 0 40px; background: var(--earth); }
-.is-plain .landing-bar { color: var(--paper); }
+.is-plain .landing-stage { position: relative; padding: 110px 0 40px; }
 .is-plain .landing-bar > * { background: none; }
 .is-plain .landing-tag { display: none; }
 .is-plain .landing-chapter {
@@ -224,11 +217,9 @@ html.has-landing, html.has-landing body { height: auto; overflow: visible; }
   position: static;
   width: auto;
   padding: 44px var(--gutter);
-  color: var(--paper);
   opacity: 1;
   pointer-events: auto;
 }
-.is-plain [class*="is-sky"] .landing-side p { color: var(--paper-soft); }
 
 @media (prefers-reduced-motion: reduce) {
   .landing-canvas, .landing-bar > *, .landing-tag, .landing-button { transition: none; }

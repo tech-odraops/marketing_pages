@@ -8,7 +8,7 @@ const FONT = '700 SIZE "Sora", Arial, sans-serif';
 
 /**
  * Each chapter is on screen from `from` to `to`, measured in screens of scroll.
- * "ground" chapters are set in the dark earth under the scene, "sky" ones on the light.
+ * "ground" chapters are set under the ground line, "sky" ones on the open page.
  */
 const CHAPTERS = [
   {
@@ -55,6 +55,9 @@ const STATUS = [[1, "Ordered"], [2.15, "Loading"], [5.35, "On the way"], [6.15, 
 /** Rest positions used when the visitor asked for less motion. */
 const STILLS = [0.5, 1.6, 2.95, 4.8, 6.4, 7.4, 9, LENGTH];
 
+/** Seconds the page takes to draw itself when it opens. */
+const DRAWING = 1.8;
+
 const clamp = (v) => Math.min(1, Math.max(0, v));
 
 function Lines({ lines }) {
@@ -90,6 +93,7 @@ export default function Landing() {
     let frame = 0;
     let last = 0;
     let shown = -1;
+    let drawn = 0;
     let dirty = true;
     let stopped = false;
 
@@ -101,7 +105,7 @@ export default function Landing() {
     };
 
     const paint = (t) => {
-      const load = world.render(t);
+      const load = world.render(t, drawn);
       parts.forEach(({ el, from, to }) => {
         const enter = from < 0 ? 1 : clamp((t - from) / 0.4);
         const leave = clamp((t - to + 0.2) / 0.2);
@@ -115,22 +119,27 @@ export default function Landing() {
       const show = load.visible && t < 6.6 && !(t > 3.45 && t < 5.3);
       tag.current.classList.toggle("is-live", show);
       tag.current.style.transform = `translate3d(${load.x.toFixed(1)}px, ${load.y.toFixed(1)}px, 0)`;
-      stage.classList.toggle("is-night", t > 9.82);
-      stage.style.setProperty("--plate", load.sky);
     };
 
     const tick = (now) => {
+      // Already taken off the page, on the way to another route
+      if (!stage.clientHeight) {
+        frame = 0;
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
       last = now;
       const g = goal();
       const next = shown < 0 || reduced.matches ? g : shown + (g - shown) * (1 - Math.exp(-dt * 8));
       const t = Math.abs(g - next) < 0.0006 ? g : next;
-      if (t !== shown || dirty) {
+      const drawing = drawn < 1;
+      if (drawing) drawn = reduced.matches ? 1 : Math.min(1, drawn + dt / DRAWING);
+      if (t !== shown || dirty || drawing) {
         shown = t;
         dirty = false;
         paint(t);
       }
-      frame = shown === g ? 0 : requestAnimationFrame(tick);
+      frame = shown === g && drawn === 1 ? 0 : requestAnimationFrame(tick);
     };
     const wake = () => {
       if (!frame && world && !stopped) {

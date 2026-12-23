@@ -3,6 +3,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { BUNDLE, COLORS as C, clamp, lerp, ramp, steelBundle } from "./kit";
 import { BED_Y, LOAD_X, createTruck } from "./truck";
 import { STACK_X, createYard } from "./yard";
+import { createSketch, pencilLines } from "./sketch";
 import { CUT_Z, DROP, SITE, createSite } from "./site";
 
 /** Length of the film, in screens of scroll. */
@@ -38,6 +39,7 @@ function ribbon(path, width, from, to, steps, y, material) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("part", new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(y), 1));
   g.setIndex(index);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, material);
@@ -55,9 +57,27 @@ function lettering(text, height, font) {
   canvas.width = w;
   canvas.height = 250;
   ctx.font = `${font.replace("SIZE", `${size}px`)}`;
-  ctx.fillStyle = "#d2cfc8";
   ctx.textBaseline = "alphabetic";
+  // Hatched inside, then outlined twice by an unsteady hand
   ctx.fillText(text, 10, 232);
+  ctx.globalCompositeOperation = "source-in";
+  ctx.strokeStyle = C.pencil;
+  ctx.fillStyle = "rgba(0, 0, 0, 0)";
+  const strokes = new Path2D();
+  for (let i = -20; i < w / 9 + 40; i++) {
+    const x = i * 9 + Math.sin(i * 7.1) * 2.4;
+    strokes.moveTo(x, 250);
+    strokes.lineTo(x + 170 + Math.sin(i * 3.3) * 8, 0);
+  }
+  ctx.globalAlpha = 0.4;
+  ctx.lineWidth = 1.8;
+  ctx.stroke(strokes);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.lineWidth = 2.6;
+  ctx.globalAlpha = 0.75;
+  ctx.strokeText(text, 10, 232);
+  ctx.globalAlpha = 0.35;
+  ctx.strokeText(text, 12.5, 230);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
@@ -93,21 +113,18 @@ const STOPS = [
 
 export function createWorld(canvas, { font, still }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
-  const sky = new THREE.Color(C.sky);
-  const day = new THREE.Color(C.sky);
-  const sunset = new THREE.Color(C.sunset);
-  const dusk = new THREE.Color(C.dusk);
-  scene.background = sky;
+  const overlay = new THREE.Scene(); // drawn straight onto the finished page
+  scene.background = new THREE.Color("#ffffff");
+  const sketch = createSketch(renderer);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const env = pmrem.fromScene(room, 0.04);
   scene.environment = env.texture;
+  scene.environmentIntensity = 0.45;
   room.dispose();
   pmrem.dispose();
 
@@ -125,7 +142,7 @@ export function createWorld(canvas, { font, still }) {
   const camera = new THREE.PerspectiveCamera(16, 1, 5, 900);
 
   // Ground: only shadows are drawn, so the studio floor and the sky are one tone
-  const floorMat = new THREE.ShadowMaterial({ opacity: 0.2 });
+  const floorMat = new THREE.ShadowMaterial({ opacity: 0.62 });
   const floor = (zFront) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(700, 160).rotateX(-Math.PI / 2), floorMat);
     m.position.set(100, 0, zFront - 80);
@@ -133,27 +150,40 @@ export function createWorld(canvas, { font, still }) {
     scene.add(m);
     return m;
   };
-  // The earth below, seen where the ground is cut
-  const earthMat = new THREE.MeshBasicMaterial({ color: C.earth, toneMapped: false });
+  // The earth below, seen where the ground is cut: blank paper under a hatched ground line
+  const earthMat = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+  const earthPart = (g) => g.setAttribute("part", new THREE.Float32BufferAttribute([0.05, 0.05, 0.05, 0.05], 1));
   const earth = (z) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1200, 160), earthMat);
     m.position.set(100, -80, z);
+    earthPart(m.geometry);
     scene.add(m);
     return m;
   };
-  const yardGround = [floor(YARD_CUT), earth(YARD_CUT)];
-  const siteGround = [floor(SITE_AT.z + CUT_Z), earth(SITE_AT.z + CUT_Z)];
+  const soil = (z, from, to) => {
+    const points = [];
+    for (let i = 0, x = from; x < to; i++, x += 0.34) {
+      if (i % 9 > 6) continue;
+      const deep = 0.45 + 0.4 * Math.abs(Math.sin(i * 2.7));
+      points.push([x, 0, z + 0.05], [x - deep, -deep, z + 0.05]);
+    }
+    const m = pencilLines(points, 0.5);
+    overlay.add(m);
+    return m;
+  };
+  const yardGround = [floor(YARD_CUT), earth(YARD_CUT), soil(YARD_CUT, -70, 110)];
+  const siteGround = [floor(SITE_AT.z + CUT_Z), earth(SITE_AT.z + CUT_Z), soil(SITE_AT.z + CUT_Z, 90, 240)];
 
   const path = road();
   const length = path.getLength();
-  const asphalt = new THREE.MeshStandardMaterial({ color: "#4b4d51", roughness: 0.95, side: THREE.DoubleSide });
-  const line = new THREE.MeshBasicMaterial({ color: "#efede8", toneMapped: false, side: THREE.DoubleSide });
+  const asphalt = new THREE.MeshStandardMaterial({ color: "#a4a6a9", roughness: 0.95, side: THREE.DoubleSide });
+  const line = new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false, side: THREE.DoubleSide });
   scene.add(ribbon(path, 7.4, 0, 1, 500, 0.03, asphalt));
   for (let d = 84; d < length - 90; d += 7) scene.add(ribbon(path, 0.2, d / length, (d + 3) / length, 6, 0.05, line));
 
   const words = lettering("On the road", 9.5, font);
   words.position.set(38, 0.3, -9);
-  scene.add(words);
+  overlay.add(words);
 
   const yard = createYard();
   const truck = createTruck();
@@ -161,6 +191,9 @@ export function createWorld(canvas, { font, still }) {
   site.root.position.copy(SITE_AT);
   const bundle = steelBundle();
   scene.add(yard.root, truck.root, site.root, bundle);
+  site.plan.position.copy(SITE_AT);
+  overlay.add(site.plan);
+  sketch.prepare(scene);
 
   const s0 = LOADED_AT - ROAD_START;
   const curve = path.curves[1].getLength();
@@ -229,11 +262,12 @@ export function createWorld(canvas, { font, still }) {
       height = h;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 700 ? 2 : 1.75));
       renderer.setSize(w, h, false);
+      sketch.resize(w, h);
       camera.aspect = w / h;
     },
 
-    /** Draw the film at beat t. Returns where the tracked load is on screen, and the sky colour. */
-    render(t) {
+    /** Draw the film at beat t, with the page drawn from 0 (blank) to 1. Returns where the tracked load is on screen. */
+    render(t, drawn = 1) {
       const s = distance(t);
       path.getPointAt(s / length, truckAt);
       truck.drive(path, length, s);
@@ -265,27 +299,25 @@ export function createWorld(canvas, { font, still }) {
 
       const atYard = t < 4.2;
       yard.root.visible = t < 4;
-      words.visible = t < 4;
+      words.visible = t < 3.82;
+      words.material.opacity = 1 - ramp(t, 3.55, 3.8);
       // Seen from above the cut faces are edge-on: fold them away instead of leaving a sliver
       const fold = atYard ? 1 - ramp(t, 3.74, 3.85) : ramp(t, 4.9, 5);
-      [[yardGround, atYard], [siteGround, !atYard]].forEach(([[shade, cut], on]) => {
+      [[yardGround, atYard], [siteGround, !atYard]].forEach(([[shade, cut, strokes], on]) => {
         shade.visible = on;
         cut.visible = on && fold > 0;
         cut.scale.y = Math.max(0.001, fold);
+        cut.userData.outline = clamp(fold * 4 - 3);
         cut.position.y = -80 * cut.scale.y;
+        strokes.visible = cut.visible;
+        strokes.scale.y = cut.scale.y;
       });
       site.root.visible = t > 3.6;
+      site.plan.visible = t > 5.45;
       // The lorry leaves once it is unloaded
       const gone = ramp(t, 6.95, 7.7);
       truck.root.position.x = gone * 95;
       truck.root.visible = gone < 1;
-
-      const night = ramp(t, SITE.dusk, SITE.dusk + 0.6);
-      if (night < 0.45) sky.copy(day).lerp(sunset, night / 0.45);
-      else sky.copy(sunset).lerp(dusk, (night - 0.45) / 0.55);
-      hemi.intensity = lerp(0.75, 0.3, night);
-      sun.intensity = lerp(2, 0.2, night);
-      scene.environmentIntensity = lerp(0.35, 0.16, night);
 
       const vh = aim(t);
       const reach = clamp(vh * 0.95, 22, 48);
@@ -299,12 +331,12 @@ export function createWorld(canvas, { font, still }) {
       }
       sun.target.position.set(target.x, 6, target.z - 4);
       sun.position.set(target.x - 34, 66, target.z + 40);
-      renderer.render(scene, camera);
+      sketch.render(scene, overlay, camera, vh, drawn);
 
       local.copy(bundle.position);
       local.y += BUNDLE.height;
       local.project(camera);
-      return { x: (local.x * 0.5 + 0.5) * width, y: (-local.y * 0.5 + 0.5) * height, visible: bundle.visible, sky: sky.getStyle() };
+      return { x: (local.x * 0.5 + 0.5) * width, y: (-local.y * 0.5 + 0.5) * height, visible: bundle.visible };
     },
 
     dispose() {
@@ -313,6 +345,11 @@ export function createWorld(canvas, { font, still }) {
         if (o.isInstancedMesh) o.dispose();
       });
       words.material.map.dispose();
+      overlay.traverse((o) => {
+        o.geometry?.dispose();
+        o.material?.dispose();
+      });
+      sketch.dispose();
       env.dispose();
       renderer.dispose();
     },

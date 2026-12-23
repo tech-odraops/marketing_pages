@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import {
-  BUNDLE, Builder, COLORS as C, hookBlock, iBeam, lattice, lerp, matte, paint, ramp, ropes, settle, steelBundle,
+  BUNDLE, Builder, COLORS as C, clamp, hookBlock, iBeam, lattice, lerp, matte, paint, ramp, ropes, settle, steelBundle,
 } from "./kit";
 import { createCrew } from "./crew";
+import { NO_LINES, pencilLines } from "./sketch";
 
 export const FLOORS = 6;
 const FLOOR_H = 3.4;
@@ -168,12 +169,13 @@ export function createSite() {
   frames.castShadow = true;
   const glassMat = new THREE.MeshStandardMaterial({ color: C.glass, roughness: 0.08, metalness: 0.55, transparent: true, opacity: 0.5, envMapIntensity: 1.5 });
   const glass = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, PANEL_H), glassMat, slots.length);
+  glass.layers.set(NO_LINES);
   const roomMat = new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false });
   const rooms = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, PANEL_H), roomMat, slots.length);
   [frames, glass, rooms].forEach((m) => { m.frustumCulled = false; root.add(m); });
   // Fixed pattern of lit rooms, so the building looks the same on every visit
-  const unlit = new THREE.Color("#26313b");
-  const roomDay = new THREE.Color("#8496a1");
+  const unlit = new THREE.Color("#a3a8ac");
+  const roomDay = new THREE.Color("#b4b9bd");
   const roomNight = slots.map((s, i) => {
     const r = Math.abs(Math.sin((Math.floor(i / 4) + 1) * 12.9898 + s.k * 78.233) * 43758.5453) % 1;
     return s.k === 0 || r > 0.42 ? new THREE.Color(C.lamp).multiplyScalar(0.72 + r * 0.28) : unlit;
@@ -213,9 +215,29 @@ export function createSite() {
   trees.frustumCulled = false;
   root.add(trees);
 
-  const lobby = new THREE.PointLight(C.lamp, 0, 26, 1.6);
-  lobby.position.set(12, 2.4, 2);
-  root.add(lobby);
+  // The planned building in light pencil, with lines that overshoot the corners
+  const planned = [];
+  const TOP_Y = BASE_Y + FLOORS * FLOOR_H;
+  const [X0, X1, Z0, Z1] = [-0.8, 24.8, -1.6, -16.4];
+  [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]].forEach(([x, z]) => planned.push([x, 0, z], [x, TOP_Y + 1.6, z]));
+  for (let k = 1; k <= FLOORS; k++) {
+    const y = BASE_Y + k * FLOOR_H;
+    const over = 0.6 + (k * 0.37) % 0.9;
+    [Z0, Z1].forEach((z) => planned.push([X0 - over, y, z], [X1 + over, y, z]));
+    [X0, X1].forEach((x) => planned.push([x, y, Z0 + over], [x, y, Z1 - over]));
+  }
+  XS.slice(1, -1).forEach((x) => planned.push([x, 0, Z0], [x, TOP_Y + 0.7, Z0]));
+  // Dimension lines: floor heights at the side, bays along the top
+  const side = X1 + 3.4;
+  const above = TOP_Y + 2.6;
+  planned.push([side, BASE_Y, Z0], [side, TOP_Y, Z0], [X0, above, Z0], [X1, above, Z0]);
+  for (let k = 0; k <= FLOORS; k++) {
+    const y = BASE_Y + k * FLOOR_H;
+    planned.push([side - 0.35, y - 0.35, Z0], [side + 0.35, y + 0.35, Z0], [X1 + 1.6, y, Z0], [side + 0.6, y, Z0]);
+  }
+  [X0, ...XS.slice(1, -1), X1].forEach((x) =>
+    planned.push([x - 0.35, above - 0.35, Z0], [x + 0.35, above + 0.35, Z0], [x, TOP_Y + 1.8, Z0], [x, above + 0.6, Z0]));
+  const plan = pencilLines(planned, 0.3);
 
   const polar = (x, z) => ({ a: Math.atan2(z - MAST.z, x - MAST.x), r: Math.hypot(x - MAST.x, z - MAST.z) });
   const o = new THREE.Object3D();
@@ -238,14 +260,23 @@ export function createSite() {
 
   return {
     root,
-    piles,
+    plan,
     /** bundle: the tracked load; returns true while the crane has it. */
     update(t, bundle, truckLoad, still) {
       piles.forEach((m, i) => { m.scale.y = Math.max(0.001, settle(t, SITE.dig + i * 0.07, SITE.dig + 0.28 + i * 0.07)); });
-      // Once poured they sink back into the dark, so the text over them stays readable
-      pileMat.color.setScalar(lerp(1, 0.07, ramp(t, 5.95, 6.2)));
+      // Once poured they fade to a faint outline, so the text over them stays readable
+      const faint = ramp(t, 5.85, 6.05);
+      [...piles, caps].forEach((m) => {
+        m.userData.shade = 1 - faint;
+        m.userData.outline = lerp(1, 0.09, faint);
+      });
+      plan.geometry.setDrawRange(0, 2 * Math.round((planned.length / 2) * clamp((t - 5.45) / 0.55)));
+      plan.material.opacity = 0.34 * (1 - ramp(t, 9.5, 10));
       caps.scale.y = Math.max(0.001, settle(t, SITE.dig + 0.4, SITE.dig + 0.62));
       ground.scale.set(Math.max(0.001, settle(t, SITE.dig + 0.38, SITE.dig + 0.72)), 1, 1);
+      // Flattened parts would still leave a pencil line
+      [...piles, caps].forEach((m) => { m.visible = m.scale.y > 0.002; });
+      ground.visible = ground.scale.x > 0.002;
 
       // Which lift are we in?
       let k = -1;
@@ -310,6 +341,11 @@ export function createSite() {
         const dk = settle(t, s + len * 0.55, s + len);
         f.deck.visible = dk > 0;
         f.deck.scale.set(1, 1, Math.max(0.001, dk));
+        // Drawn in outline first, shaded once it is standing
+        [f.columns, f.core, f.beam, f.deck].forEach((m, j) => {
+          const from = s + len * (0.3 + j * 0.12);
+          m.userData.shade = ramp(t, from, from + len * 0.5);
+        });
       });
 
       const fk = Math.min(SITE.leave, Math.max(SITE.facade - 0.01, t));
@@ -355,8 +391,7 @@ export function createSite() {
 
       const night = ramp(t, SITE.dusk, SITE.dusk + 0.6);
       light(night);
-      glassMat.opacity = lerp(0.5, 0.2, night);
-      lobby.intensity = 160 * night;
+      glassMat.opacity = lerp(0.5, 0.12, night);
       return holdsFirst && carried;
     },
   };
